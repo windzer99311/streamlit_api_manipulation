@@ -3,6 +3,7 @@ import re
 
 import requests
 import streamlit as st
+from st_keyup import st_keyup
 
 
 def get_autocomplete_suggestions(q: str) -> dict:
@@ -37,7 +38,6 @@ def get_autocomplete_suggestions(q: str) -> dict:
   response = requests.get(url, params=params, headers=headers, timeout=15)
   response.raise_for_status()
 
-  # Extract JSON payload inside window.google.ac.h(...)
   match = re.search(
       r"window\.google\.ac\.h\((.*)\)\s*$", response.text.strip(), re.DOTALL
   )
@@ -56,15 +56,24 @@ def get_autocomplete_suggestions(q: str) -> dict:
   return {"suggestions": suggestions}
 
 
-st.set_page_config(page_title="YouTube Autocomplete JSON", page_icon="💡")
-st.title("YouTube Autocomplete Search")
+@st.cache_data(ttl=120, show_spinner=False)
+def cached_suggestions(query: str) -> dict:
+  return get_autocomplete_suggestions(query)
 
-q = st.text_input("Search prefix", placeholder="Type a search term...")
 
-if q.strip():
+st.set_page_config(page_title="Live YouTube Autocomplete JSON", page_icon="⚡")
+st.title("Live YouTube Autocomplete Search")
+
+# debounce=200 waits 200ms after the user pauses typing before triggering a rerun
+q = st_keyup(
+    "Search prefix",
+    placeholder="Start typing...",
+    debounce=200,
+)
+
+if q and q.strip():
   try:
-    with st.spinner("Fetching suggestions..."):
-      payload = get_autocomplete_suggestions(q)
+    payload = cached_suggestions(q.strip())
     st.json(payload)
   except ValueError as exc:
     st.error(str(exc))
